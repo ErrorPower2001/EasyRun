@@ -1,0 +1,6 @@
+# EasyRun.run — 要启动的命令示例。
+# 空行和以 # 开头的行会被忽略。
+# 每行按 shell 规则切分参数：支持单引号/双引号，反斜杠保持字面量。
+# 下面这行会打印 EasyRun.env 中设置的变量，用来验证配置是否生效。
+
+cmd /c echo %EASYRUN_SAMPLE_GREETING% -- %EASYRUN_SAMPLE_NAME%
