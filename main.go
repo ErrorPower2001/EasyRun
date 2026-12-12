@@ -4,9 +4,7 @@ package main
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -33,21 +31,17 @@ func main() {
 	}
 	nameEasyRun := programName(exePath)
 	cwd, _ := os.Getwd()
+	exeDir := filepath.Dir(exePath)
 
-	runFile, envFile, err := findConfig(nameEasyRun, cwd, filepath.Dir(exePath))
-	if err != nil {
-		fmt.Println("\x1b[31mError/findConfig()\x1b[0m:", err)
-		os.Exit(1)
-	}
+	// The run file decides the config directory: the current directory when it
+	// has one, otherwise the executable's own directory. The .env file is
+	// loaded from that same directory, so a stray .env elsewhere is ignored.
+	runFile := pickFile(nameEasyRun+".run", cwd, exeDir)
+	envFile := filepath.Join(filepath.Dir(runFile), nameEasyRun+".env")
 
-	// The .env file is optional, but a malformed one is a configuration error.
+	// The .env file is optional; a missing or malformed one is only a warning.
 	if err = gotenv.OverLoad(envFile); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			fmt.Println("\x1b[33mWarning/gotenv.OverLoad()\x1b[0m:", err)
-		} else {
-			fmt.Println("\x1b[31mError/gotenv.OverLoad()\x1b[0m:", err)
-			os.Exit(1)
-		}
+		fmt.Println("\x1b[33mWarning/gotenv.OverLoad()\x1b[0m:", err)
 	}
 
 	args, err := readRunFile(runFile)
@@ -81,54 +75,20 @@ func programName(exePath string) string {
 	return strings.TrimSuffix(base, filepath.Ext(base))
 }
 
-// findConfig resolves <name>.run and <name>.env.
-//
-// <name>.run is required and anchors the config directory: the current
-// directory is used when it has one, otherwise the executable's directory.
-// <name>.env is optional and resolved separately: beside the chosen run file
-// first, then beside the executable. A directory holding only a .env never
-// takes over.
-func findConfig(name, cwd, exeDir string) (runFile string, envFile string, err error) {
-	runName := name + ".run"
-	envName := name + ".env"
-
-	runDir := cwd
-	if cwd != "" && !sameDir(cwd, exeDir) {
-		runFile = existingFile(filepath.Join(cwd, runName))
-	}
-	if runFile == "" {
-		runDir = exeDir
-		runFile = existingFile(filepath.Join(exeDir, runName))
-	}
-	if runFile == "" {
-		searched := []string{exeDir}
-		if cwd != "" && !sameDir(cwd, exeDir) {
-			searched = append([]string{cwd}, searched...)
+// pickFile returns <cwd>/<name> when the current directory has it, otherwise
+// <exeDir>/<name>. The caller reports any error from reading the result.
+func pickFile(name, cwd, exeDir string) string {
+	if cwd != "" {
+		if path := filepath.Join(cwd, name); fileExists(path) {
+			return path
 		}
-		return "", "", fmt.Errorf("%s is required; not found in %s", runName, strings.Join(searched, ", "))
 	}
-
-	envFile = existingFile(filepath.Join(runDir, envName))
-	if envFile == "" && !sameDir(runDir, exeDir) {
-		envFile = existingFile(filepath.Join(exeDir, envName))
-	}
-	if envFile == "" {
-		// Nothing to load; point the loader's warning at the preferred place.
-		envFile = filepath.Join(runDir, envName)
-	}
-
-	return runFile, envFile, nil
+	return filepath.Join(exeDir, name)
 }
 
-func existingFile(path string) string {
-	if info, err := os.Stat(path); err == nil && !info.IsDir() {
-		return path
-	}
-	return ""
-}
-
-func sameDir(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // readRunFile splits the run file into arguments, one command line per line.
