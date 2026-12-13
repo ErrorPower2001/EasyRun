@@ -54,7 +54,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	cmd := exec.Command(args[0], args[1:]...)
+	cmd := exec.Command(args[0], append(args[1:], os.Args[1:]...)...)
 	cmd.Env = os.Environ()
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
