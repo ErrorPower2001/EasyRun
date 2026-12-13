@@ -61,6 +61,9 @@ func main() {
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			os.Exit(exitErr.ExitCode())
+		}
 		fmt.Println("\x1b[31mError/cmd.Run()\x1b[0m:", err)
 		os.Exit(1)
 	}
